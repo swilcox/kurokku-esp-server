@@ -104,6 +104,21 @@ func (r *Resolver) Resolve(ctx context.Context, device *model.Device, playlist *
 			"elapsed_sec", int(elapsed.Seconds()),
 			"duration_sec", entry.DurationSec,
 		)
+		// A StartedAt in the future is never legitimate: it means the clock
+		// moved backwards (NTP correction after a restart, VM snapshot resume)
+		// while the state key survived in Redis. Left alone, elapsed stays
+		// negative and the device freezes on one widget until the wall clock
+		// catches up — and the no-change path below keeps refreshing the key's
+		// TTL, so it never expires out of the way. Treat it as elapsed.
+		if elapsed < 0 {
+			log.Warn("playlist state started_at is in the future, forcing advance",
+				"index", idx,
+				"started_at", state.StartedAt,
+				"now", now,
+				"skew_sec", int(-elapsed.Seconds()),
+			)
+			elapsed = time.Duration(entry.DurationSec) * time.Second
+		}
 		if elapsed >= time.Duration(entry.DurationSec)*time.Second {
 			state.CurrentIndex = (idx + 1) % n
 			state.StartedAt = now

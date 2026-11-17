@@ -175,6 +175,54 @@ func TestResolve_MultiEntry_Advancement(t *testing.T) {
 	}
 }
 
+func TestResolve_FutureStartedAt_ForcesAdvance(t *testing.T) {
+	r, _ := setupResolver(t)
+	ctx := context.Background()
+	device := makeDevice("dev-1")
+	pl := makePlaylist(clockEntry(30), messageEntry("hello", 30))
+
+	// Simulate state written before a restart that moved the clock backwards:
+	// started_at sits hours in the future, so elapsed is negative.
+	r.setState(ctx, "dev-1", &model.PlaylistState{
+		PlaylistVersion: 1,
+		CurrentIndex:    0,
+		StartedAt:       time.Now().Add(3 * time.Hour),
+	})
+
+	resp, err := r.Resolve(ctx, device, pl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Instruction == nil {
+		t.Fatal("expected instruction despite future started_at, got none (device would be frozen)")
+	}
+	if resp.Instruction.Type != "message" {
+		t.Errorf("type = %s, want message (advanced past index 0)", resp.Instruction.Type)
+	}
+
+	// The recovered state must carry a sane StartedAt, otherwise the next poll
+	// re-wedges on the same skew.
+	state, err := r.getState(ctx, "dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.CurrentIndex != 1 {
+		t.Errorf("current_index = %d, want 1", state.CurrentIndex)
+	}
+	if state.StartedAt.After(time.Now().Add(time.Minute)) {
+		t.Errorf("started_at = %v, still in the future", state.StartedAt)
+	}
+
+	// Next poll behaves normally: within duration, no instruction.
+	resp, err = r.Resolve(ctx, device, pl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Instruction != nil {
+		t.Errorf("expected no instruction within duration after recovery, got %s", resp.Instruction.Type)
+	}
+}
+
 func TestResolve_MessageRedisKeyStillOverridesPlainText(t *testing.T) {
 	r, mr := setupResolver(t)
 	ctx := context.Background()
