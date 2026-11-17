@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
+	cron "github.com/netresearch/go-cron"
 	"github.com/redis/go-redis/v9"
-	"github.com/robfig/cron/v3"
 	"github.com/swilcox/kurokku-esp-server/internal/alert"
 	"github.com/swilcox/kurokku-esp-server/internal/model"
 	"github.com/swilcox/kurokku-esp-server/internal/solar"
