@@ -1,11 +1,11 @@
 module github.com/swilcox/kurokku-esp-server
 
-go 1.25.4
+go 1.26
 
 require (
 	github.com/alicebob/miniredis/v2 v2.37.0
+	github.com/netresearch/go-cron v0.19.0
 	github.com/redis/go-redis/v9 v9.18.0
-	github.com/robfig/cron/v3 v3.0.1
 )
 
 require (
