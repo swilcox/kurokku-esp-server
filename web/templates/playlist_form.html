@@ -145,8 +145,9 @@
                                         <option value="sine" {{if eq $e.Widget.Animation "sine"}}selected{{end}}>sine</option>
                                         <option value="starfield" {{if eq $e.Widget.Animation "starfield"}}selected{{end}}>starfield</option>
                                         <option value="fishtank" {{if eq $e.Widget.Animation "fishtank"}}selected{{end}}>fishtank</option>
+                                        <option value="chess" {{if eq $e.Widget.Animation "chess"}}selected{{end}}>chess</option>
                                         <option value="random" {{if eq $e.Widget.Animation "random"}}selected{{end}}>random</option>
-                                        {{if and $e.Widget.Animation (ne $e.Widget.Animation "static") (ne $e.Widget.Animation "pong") (ne $e.Widget.Animation "matrix") (ne $e.Widget.Animation "snake") (ne $e.Widget.Animation "curtain") (ne $e.Widget.Animation "sine") (ne $e.Widget.Animation "starfield") (ne $e.Widget.Animation "fishtank") (ne $e.Widget.Animation "random")}}
+                                        {{if and $e.Widget.Animation (ne $e.Widget.Animation "static") (ne $e.Widget.Animation "pong") (ne $e.Widget.Animation "matrix") (ne $e.Widget.Animation "snake") (ne $e.Widget.Animation "curtain") (ne $e.Widget.Animation "sine") (ne $e.Widget.Animation "starfield") (ne $e.Widget.Animation "fishtank") (ne $e.Widget.Animation "chess") (ne $e.Widget.Animation "random")}}
                                         <option value="{{$e.Widget.Animation}}" selected>{{$e.Widget.Animation}} (custom)</option>
                                         {{end}}
                                     </select>
@@ -318,6 +319,7 @@
                             <option value="sine">sine</option>
                             <option value="starfield">starfield</option>
                             <option value="fishtank">fishtank</option>
+                            <option value="chess">chess</option>
                             <option value="random">random</option>
                         </select>
                     </div>
