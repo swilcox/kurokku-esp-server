@@ -37,6 +37,25 @@ KUROKKU_IMAGE_TAG=v1.2.3 docker compose -f docker-compose.prod.yml up -d
 
 The server will be available at `http://localhost:8080`.
 
+### Optional: NOAA weather and alerts
+
+Both compose files include an opt-in
+[kurokku-noaa-weather](https://github.com/swilcox/kurokku-noaa-weather)
+service. It feeds US temperature, humidity, conditions and NWS alerts for one
+location into Valkey, using under 20 MB of RAM. It's a lightweight alternative
+to [nalssi](https://github.com/swilcox/nalssi) when you need one place and no UI.
+
+```bash
+cp noaa-weather.example.yaml noaa-weather.yaml   # set slug, lat/lon, contact
+docker compose -f docker-compose.prod.yml --profile weather up -d
+```
+
+Show the temperature with a message widget using
+`"redis_key": "kurokku:weather:<slug>:temp"`. Alerts are picked up
+automatically, as long as each playlist starts with an alert entry (see
+[Alert Integration](#alert-integration)). Pin the feeder's version with
+`KUROKKU_NOAA_IMAGE_TAG`.
+
 ## Configuration
 
 ### Environment Variables
@@ -114,14 +133,15 @@ DELETE /api/v1/admin/playlists/{playlist_id}  # delete playlist
 ### Example: Create a Playlist and Device
 
 ```bash
-# Create a playlist that cycles: 30s clock → 10s weather alert check → 15s animation
+# Create a playlist that cycles: 10s weather alert check → 30s clock → 15s animation.
+# The alert entry always goes first in a playlist.
 curl -X PUT http://localhost:8080/api/v1/admin/playlists/living-room \
   -H 'Content-Type: application/json' \
   -d '{
     "name": "Living Room",
     "entries": [
-      {"id": "e1", "position": 0, "duration_secs": 30, "widget": {"type": "clock", "format_24h": true}},
-      {"id": "e2", "position": 1, "duration_secs": 10, "widget": {"type": "alert"}},
+      {"id": "e1", "position": 0, "duration_secs": 10, "widget": {"type": "alert"}},
+      {"id": "e2", "position": 1, "duration_secs": 30, "widget": {"type": "clock", "format_24h": true}},
       {"id": "e3", "position": 2, "duration_secs": 15, "widget": {"type": "animation", "animation": "pong"}}
     ]
   }'
