@@ -114,14 +114,15 @@ DELETE /api/v1/admin/playlists/{playlist_id}  # delete playlist
 ### Example: Create a Playlist and Device
 
 ```bash
-# Create a playlist that cycles: 30s clock → 10s weather alert check → 15s animation
+# Create a playlist that cycles: 10s weather alert check → 30s clock → 15s animation.
+# The alert entry always goes first in a playlist.
 curl -X PUT http://localhost:8080/api/v1/admin/playlists/living-room \
   -H 'Content-Type: application/json' \
   -d '{
     "name": "Living Room",
     "entries": [
-      {"id": "e1", "position": 0, "duration_secs": 30, "widget": {"type": "clock", "format_24h": true}},
-      {"id": "e2", "position": 1, "duration_secs": 10, "widget": {"type": "alert"}},
+      {"id": "e1", "position": 0, "duration_secs": 10, "widget": {"type": "alert"}},
+      {"id": "e2", "position": 1, "duration_secs": 30, "widget": {"type": "clock", "format_24h": true}},
       {"id": "e3", "position": 2, "duration_secs": 15, "widget": {"type": "animation", "animation": "pong"}}
     ]
   }'
