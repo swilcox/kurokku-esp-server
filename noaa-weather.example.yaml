@@ -1,0 +1,16 @@
+# Config for the optional noaa-weather service in the compose files.
+# Copy to noaa-weather.yaml, edit, then start with --profile weather.
+# All options: https://github.com/swilcox/kurokku-noaa-weather/blob/main/config.example.yaml
+
+location:
+  # Keys become kurokku:weather:<slug>:temp etc. Use this slug in playlist
+  # message widgets' redis_key. Reuse nalssi's slug if migrating from it.
+  slug: my_town_noaa
+  latitude: 35.7512
+  longitude: -86.9300
+
+nws:
+  # api.weather.gov requires a contact (email or URL) in the User-Agent.
+  contact: you@example.com
+
+# redis.addr is set by the compose file (KUROKKU_REDIS_ADDR=valkey:6379).

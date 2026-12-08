@@ -2,3 +2,4 @@ kurokku-esp-server
 *.exe
 .env
 .claude/
+noaa-weather.yaml

@@ -30,5 +30,23 @@ services:
       retries: 5
     restart: unless-stopped
 
+  # Optional NOAA weather + alerts feeder (US only). Opt in with
+  # --profile weather (or COMPOSE_PROFILES=weather) after creating
+  # noaa-weather.yaml from noaa-weather.example.yaml.
+  # https://github.com/swilcox/kurokku-noaa-weather
+  noaa-weather:
+    image: ghcr.io/swilcox/kurokku-noaa-weather:${KUROKKU_NOAA_IMAGE_TAG:-latest}
+    pull_policy: always
+    profiles: ["weather"]
+    environment:
+      KUROKKU_REDIS_ADDR: "valkey:6379"
+    volumes:
+      - ./noaa-weather.yaml:/config/config.yaml:ro
+    depends_on:
+      valkey:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 32m
+
 volumes:
   valkey-data:
