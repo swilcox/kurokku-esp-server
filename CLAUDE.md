@@ -98,6 +98,23 @@ PUT    /api/v1/admin/firmware/{display_type}    body {"url": "..."} — set/clea
 - `internal/store/` — Redis-backed persistence for devices and playlists
 - `internal/alert/` — Redis pub/sub listener for weather alerts
 
+## Go conventions
+
+General Go rules (context, joined goroutines, shutdown order, errors) live in user-level Claude
+config; CI enforces the mechanical ones via `.golangci.yml` and the `go fix` check. Project specifics:
+
+- **Shutdown order** in `cmd/server/main.go` `run()`: HTTP drain (`shutdownTimeout`, 5s) → cancel and
+  `wg.Wait()` the alert listener and server goroutines → `rdb.Close()`. The defers are registered in
+  reverse of that order; keep it that way when adding goroutines or resources.
+- **Grace period:** `shutdownTimeout` must stay under `stop_grace_period: 10s` in both compose files.
+  Change them together.
+- **New background work** (pollers, listeners) is started with `wg.Go` in `run()` and stops on `ctx`.
+  Handlers use `r.Context()`; nothing below main creates `context.Background()`.
+- **Uploads** go through `http.MaxBytesReader` before `ParseMultipartForm` (see `uploadFromRequest`).
+- **`//nolint`** is allowed only with a reason; the current ones are gosec false positives in
+  `internal/api/{images,sounds}.go` and `internal/imaging/imaging.go`.
+- **Redis misses:** `errors.Is(err, redis.Nil)` means "not found"; store getters return the zero value (`nil` or `""`) with a nil error for it.
+
 ## Dependencies
 
 - `github.com/redis/go-redis/v9` — Redis client
