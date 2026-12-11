@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -20,19 +21,19 @@ func NewRedisStore(rdb *redis.Client) *RedisStore {
 	return &RedisStore{rdb: rdb}
 }
 
-func deviceKey(id string) string     { return fmt.Sprintf("kurokku:device:%s", id) }
-func playlistKey(id string) string   { return fmt.Sprintf("kurokku:playlist:%s", id) }
+func deviceKey(id string) string     { return "kurokku:device:" + id }
+func playlistKey(id string) string   { return "kurokku:playlist:" + id }
 func statusKey(id string) string     { return fmt.Sprintf("device:%s:status", id) }
-func otaPendingKey(id string) string { return fmt.Sprintf("kurokku:ota_pending:%s", id) }
+func otaPendingKey(id string) string { return "kurokku:ota_pending:" + id }
 func firmwareKey(displayType string) string {
-	return fmt.Sprintf("kurokku:firmware:%s", displayType)
+	return "kurokku:firmware:" + displayType
 }
 
-func imageMetaKey(id string) string  { return fmt.Sprintf("kurokku:image:%s", id) }
+func imageMetaKey(id string) string  { return "kurokku:image:" + id }
 func imageQOIKey(id string) string   { return fmt.Sprintf("kurokku:image:%s:qoi", id) }
 func imageThumbKey(id string) string { return fmt.Sprintf("kurokku:image:%s:thumb", id) }
 
-func soundMetaKey(id string) string { return fmt.Sprintf("kurokku:sound:%s", id) }
+func soundMetaKey(id string) string { return "kurokku:sound:" + id }
 func soundWAVKey(id string) string  { return fmt.Sprintf("kurokku:sound:%s:wav", id) }
 
 const imageIndexKey = "kurokku:images"
@@ -47,7 +48,7 @@ const otaPendingTTL = 10 * time.Minute
 
 func (s *RedisStore) GetDevice(ctx context.Context, id string) (*model.Device, error) {
 	data, err := s.rdb.Get(ctx, deviceKey(id)).Bytes()
-	if err == redis.Nil {
+	if errors.Is(err, redis.Nil) {
 		return nil, nil
 	}
 	if err != nil {
@@ -129,7 +130,7 @@ func (s *RedisStore) QueueOTA(ctx context.Context, deviceID, url string) error {
 // nil if none is queued.
 func (s *RedisStore) PeekOTA(ctx context.Context, deviceID string) (*model.PendingOTA, error) {
 	data, err := s.rdb.Get(ctx, otaPendingKey(deviceID)).Bytes()
-	if err == redis.Nil {
+	if errors.Is(err, redis.Nil) {
 		return nil, nil
 	}
 	if err != nil {
@@ -146,7 +147,7 @@ func (s *RedisStore) PeekOTA(ctx context.Context, deviceID string) (*model.Pendi
 // is dispatched exactly once. Returns nil if none is queued.
 func (s *RedisStore) PopOTA(ctx context.Context, deviceID string) (*model.PendingOTA, error) {
 	data, err := s.rdb.GetDel(ctx, otaPendingKey(deviceID)).Bytes()
-	if err == redis.Nil {
+	if errors.Is(err, redis.Nil) {
 		return nil, nil
 	}
 	if err != nil {
@@ -170,7 +171,7 @@ func (s *RedisStore) CancelOTA(ctx context.Context, deviceID string) error {
 // type, or the empty string if none is set.
 func (s *RedisStore) GetFirmwareURL(ctx context.Context, displayType string) (string, error) {
 	v, err := s.rdb.Get(ctx, firmwareKey(displayType)).Result()
-	if err == redis.Nil {
+	if errors.Is(err, redis.Nil) {
 		return "", nil
 	}
 	return v, err
@@ -198,7 +199,7 @@ func (s *RedisStore) ListActiveAlerts(ctx context.Context) ([]model.AlertConfig,
 
 func (s *RedisStore) GetDeviceStatus(ctx context.Context, id string) (*model.DeviceStatus, error) {
 	data, err := s.rdb.Get(ctx, statusKey(id)).Bytes()
-	if err == redis.Nil {
+	if errors.Is(err, redis.Nil) {
 		return nil, nil
 	}
 	if err != nil {
@@ -220,7 +221,7 @@ func (s *RedisStore) SetDeviceStatus(ctx context.Context, id string, st *model.D
 
 func (s *RedisStore) GetPlaylist(ctx context.Context, id string) (*model.Playlist, error) {
 	data, err := s.rdb.Get(ctx, playlistKey(id)).Bytes()
-	if err == redis.Nil {
+	if errors.Is(err, redis.Nil) {
 		return nil, nil
 	}
 	if err != nil {
@@ -313,7 +314,7 @@ func (s *RedisStore) SaveImage(ctx context.Context, img *model.Image, qoi, thumb
 
 func (s *RedisStore) GetImage(ctx context.Context, id string) (*model.Image, error) {
 	data, err := s.rdb.Get(ctx, imageMetaKey(id)).Bytes()
-	if err == redis.Nil {
+	if errors.Is(err, redis.Nil) {
 		return nil, nil
 	}
 	if err != nil {
@@ -360,7 +361,7 @@ func (s *RedisStore) GetImageData(ctx context.Context, id string, thumb bool) ([
 		key = imageThumbKey(id)
 	}
 	data, err := s.rdb.Get(ctx, key).Bytes()
-	if err == redis.Nil {
+	if errors.Is(err, redis.Nil) {
 		return nil, nil
 	}
 	return data, err
@@ -424,7 +425,7 @@ func (s *RedisStore) ListSounds(ctx context.Context) ([]model.Sound, error) {
 // GetSoundData returns a sound's WAV data, or nil if it doesn't exist.
 func (s *RedisStore) GetSoundData(ctx context.Context, id string) ([]byte, error) {
 	data, err := s.rdb.Get(ctx, soundWAVKey(id)).Bytes()
-	if err == redis.Nil {
+	if errors.Is(err, redis.Nil) {
 		return nil, nil
 	}
 	return data, err

@@ -1,11 +1,13 @@
 package alert
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,7 +45,7 @@ func (l *Listener) Run(ctx context.Context) error {
 	}
 
 	sub := l.rdb.PSubscribe(ctx, AlertKeyspacePattern)
-	defer sub.Close()
+	defer func() { _ = sub.Close() }()
 
 	if _, err := sub.Receive(ctx); err != nil {
 		return fmt.Errorf("psubscribe %s: %w", AlertKeyspacePattern, err)
@@ -81,7 +83,7 @@ func FetchAlerts(ctx context.Context, rdb *redis.Client) ([]model.AlertConfig, e
 	for iter.Next(ctx) {
 		key := iter.Val()
 		raw, err := rdb.Get(ctx, key).Result()
-		if err == redis.Nil {
+		if errors.Is(err, redis.Nil) {
 			continue
 		}
 		if err != nil {
@@ -114,11 +116,9 @@ func FilterAndSortAlerts(alerts []model.AlertConfig, lowPriorityCron string, low
 		result = append(result, a)
 	}
 
-	sort.SliceStable(result, func(i, j int) bool {
-		if result[i].Priority != result[j].Priority {
-			return result[i].Priority < result[j].Priority
-		}
-		return i < j // preserve scan order for same priority
+	// Stable: alerts of equal priority keep their scan order.
+	slices.SortStableFunc(result, func(a, b model.AlertConfig) int {
+		return cmp.Compare(a.Priority, b.Priority)
 	})
 
 	return result
@@ -161,7 +161,7 @@ func BuildAlertInstruction(alerts []model.AlertConfig) *AlertInstruction {
 }
 
 func cronMatchesNow(expr string, now time.Time) bool {
-	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
+	parser := cron.MustNewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
 	sched, err := parser.Parse(expr)
 	if err != nil {
 		return true // invalid cron = always active

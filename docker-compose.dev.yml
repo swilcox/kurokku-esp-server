@@ -10,6 +10,8 @@ services:
       valkey:
         condition: service_healthy
     restart: unless-stopped
+    # SIGTERM, then SIGKILL after this. The server's HTTP drain is 5s.
+    stop_grace_period: 10s
 
   valkey:
     image: valkey/valkey:8-alpine

@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -17,7 +20,20 @@ import (
 	"github.com/swilcox/kurokku-esp-server/internal/store"
 )
 
-func main() {
+func main() { os.Exit(realMain()) }
+
+// shutdownTimeout bounds the HTTP drain. It must stay below the container's
+// stop_grace_period (10s in the compose files).
+const shutdownTimeout = 5 * time.Second
+
+func realMain() int {
+	// Create the signal context before any I/O so SIGTERM can interrupt startup.
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	// Once a signal arrives, restore default handling so a second one kills a
+	// shutdown that has hung.
+	context.AfterFunc(ctx, stop)
+
 	cfg := config.Load()
 
 	var logLevel slog.Level
@@ -33,17 +49,22 @@ func main() {
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel}))
 
+	if err := run(ctx, cfg, logger); err != nil {
+		logger.Error("server error", "error", err)
+		return 1
+	}
+	logger.Info("server stopped")
+	return 0
+}
+
+func run(ctx context.Context, cfg *config.Config, logger *slog.Logger) error {
 	rdb := redis.NewClient(&redis.Options{
 		Addr: cfg.RedisAddr,
 	})
-	defer rdb.Close()
-
-	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer cancel()
+	defer func() { _ = rdb.Close() }() // runs last, after every user of rdb has stopped
 
 	if err := rdb.Ping(ctx).Err(); err != nil {
-		logger.Error("redis not reachable", "addr", cfg.RedisAddr, "error", err)
-		os.Exit(1)
+		return fmt.Errorf("redis not reachable at %s: %w", cfg.RedisAddr, err)
 	}
 
 	redisStore := store.NewRedisStore(rdb)
@@ -58,8 +79,7 @@ func main() {
 
 	webHandler, err := api.NewWebHandler(redisStore, logger, cfg.TemplateDir)
 	if err != nil {
-		logger.Error("loading templates", "error", err)
-		os.Exit(1)
+		return fmt.Errorf("loading templates: %w", err)
 	}
 
 	mux := http.NewServeMux()
@@ -89,29 +109,48 @@ func main() {
 		return nil
 	}
 
+	srv := &http.Server{
+		Addr:              cfg.ListenAddr,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	// Defers run in reverse: cancel the goroutines, wait for them, then (above)
+	// close Redis.
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	ctx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+
 	alertListener := alert.NewListener(rdb, onAlert, logger)
-	go func() {
+	wg.Go(func() {
 		if err := alertListener.Run(ctx); err != nil && ctx.Err() == nil {
 			logger.Error("alert listener stopped", "error", err)
 		}
-	}()
+	})
 
-	srv := &http.Server{
-		Addr:    cfg.ListenAddr,
-		Handler: mux,
+	serveErr := make(chan error, 1)
+	wg.Go(func() {
+		logger.Info("server starting", "addr", cfg.ListenAddr, "redis", cfg.RedisAddr)
+		if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			serveErr <- err
+		}
+	})
+
+	select {
+	case <-ctx.Done():
+		logger.Info("shutting down")
+	case err := <-serveErr:
+		// Listener failed (e.g. port in use): stop the alert listener too.
+		return fmt.Errorf("listening on %s: %w", cfg.ListenAddr, err)
 	}
 
-	go func() {
-		<-ctx.Done()
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer shutdownCancel()
-		srv.Shutdown(shutdownCtx)
-	}()
-
-	logger.Info("server starting", "addr", cfg.ListenAddr, "redis", cfg.RedisAddr)
-	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
-		logger.Error("server error", "error", err)
-		os.Exit(1)
+	// Stop accepting requests and drain in-flight ones. The drain deliberately
+	// outlives the cancelled ctx, bounded by shutdownTimeout.
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		logger.Warn("http shutdown incomplete", "error", err)
 	}
-	logger.Info("server stopped")
+	return nil
 }

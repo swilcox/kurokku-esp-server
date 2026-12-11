@@ -19,7 +19,7 @@ import (
 	"github.com/swilcox/kurokku-esp-server/internal/version"
 )
 
-var cronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
+var cronParser = cron.MustNewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
 
 type WebHandler struct {
 	store        *store.RedisStore
@@ -189,7 +189,10 @@ func (w *WebHandler) handleDeviceNew(rw http.ResponseWriter, r *http.Request) {
 }
 
 func (w *WebHandler) handleDeviceCreate(rw http.ResponseWriter, r *http.Request) {
-	r.ParseForm()
+	if err := r.ParseForm(); err != nil {
+		http.Error(rw, "invalid form", http.StatusBadRequest)
+		return
+	}
 	device := w.deviceFromForm(r)
 	device.ID = r.FormValue("id")
 
@@ -298,7 +301,10 @@ func (w *WebHandler) handleOTATrigger(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	r.ParseForm()
+	if err := r.ParseForm(); err != nil {
+		http.Error(rw, "invalid form", http.StatusBadRequest)
+		return
+	}
 	url := strings.TrimSpace(r.FormValue("url"))
 	if !isValidFirmwareURL(url) {
 		http.Error(rw, "invalid url", http.StatusBadRequest)
@@ -520,10 +526,7 @@ func instructionDetail(inst *model.Instruction) string {
 }
 
 func relativeTime(t, now time.Time) string {
-	d := now.Sub(t)
-	if d < 0 {
-		d = 0
-	}
+	d := max(now.Sub(t), 0)
 	switch {
 	case d < time.Second:
 		return "just now"
@@ -540,7 +543,10 @@ func relativeTime(t, now time.Time) string {
 
 func (w *WebHandler) handleDeviceUpdate(rw http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	r.ParseForm()
+	if err := r.ParseForm(); err != nil {
+		http.Error(rw, "invalid form", http.StatusBadRequest)
+		return
+	}
 	device := w.deviceFromForm(r)
 	device.ID = id
 
@@ -630,7 +636,10 @@ func (w *WebHandler) handlePlaylistNew(rw http.ResponseWriter, r *http.Request) 
 }
 
 func (w *WebHandler) handlePlaylistCreate(rw http.ResponseWriter, r *http.Request) {
-	r.ParseForm()
+	if err := r.ParseForm(); err != nil {
+		http.Error(rw, "invalid form", http.StatusBadRequest)
+		return
+	}
 	id := r.FormValue("id")
 	if id == "" {
 		http.Redirect(rw, r, "/admin/playlists/new", http.StatusSeeOther)
@@ -673,7 +682,10 @@ func (w *WebHandler) handlePlaylistEdit(rw http.ResponseWriter, r *http.Request)
 
 func (w *WebHandler) handlePlaylistUpdate(rw http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	r.ParseForm()
+	if err := r.ParseForm(); err != nil {
+		http.Error(rw, "invalid form", http.StatusBadRequest)
+		return
+	}
 	pl := w.playlistFromForm(r, id)
 
 	if errs := validatePlaylist(pl); len(errs) > 0 {
@@ -796,9 +808,9 @@ func (w *WebHandler) handleImagesList(rw http.ResponseWriter, r *http.Request) {
 }
 
 func (w *WebHandler) handleImageUpload(rw http.ResponseWriter, r *http.Request) {
-	f, name, fit, err := uploadFromRequest(r)
+	f, name, fit, err := uploadFromRequest(rw, r)
 	if err == nil {
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		_, err = createImage(r.Context(), w.store, name, fit, f)
 	}
 	if err != nil {
@@ -834,9 +846,9 @@ func (w *WebHandler) handleSoundsList(rw http.ResponseWriter, r *http.Request) {
 }
 
 func (w *WebHandler) handleSoundUpload(rw http.ResponseWriter, r *http.Request) {
-	f, name, err := soundUploadFromRequest(r)
+	f, name, err := soundUploadFromRequest(rw, r)
 	if err == nil {
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		_, err = createSound(r.Context(), w.store, name, f)
 	}
 	if err != nil {

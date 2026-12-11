@@ -1,0 +1,17 @@
+version: "2"
+
+linters:
+  # On top of the standard set (errcheck, govet, ineffassign, staticcheck, unused).
+  enable:
+    - contextcheck # a function with a ctx calls something without passing it
+    - noctx        # HTTP/net calls without a context
+    - errorlint    # == on errors, type assertions on errors, %v instead of %w
+    - gosec        # security: timeouts, unbounded reads, permissions, etc.
+    - perfsprint   # fmt.Sprintf where concatenation or strconv will do
+    - modernize    # the same rewrites go fix makes
+  exclusions:
+    rules:
+      # Tests build requests with httptest.NewRequest (its ctx is fine) and
+      # ignore errors from setup, writers and closers they control.
+      - path: _test\.go
+        linters: [noctx, errcheck, gosec]
