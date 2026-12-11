@@ -417,12 +417,12 @@ func (h *Handler) handleListImages(w http.ResponseWriter, r *http.Request) {
 // handleCreateImage accepts a multipart upload: "file" (JPEG, PNG or GIF),
 // optional "name" and "fit" ("cover", the default, or "contain").
 func (h *Handler) handleCreateImage(w http.ResponseWriter, r *http.Request) {
-	f, name, fit, err := uploadFromRequest(r)
+	f, name, fit, err := uploadFromRequest(w, r)
 	if err != nil {
 		h.jsonResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	img, err := createImage(r.Context(), h.store, name, fit, f)
 	if err != nil {
 		h.jsonResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -442,7 +442,9 @@ func (h *Handler) handleDeleteImage(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) jsonResponse(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(data)
+	if err := json.NewEncoder(w).Encode(data); err != nil {
+		h.logger.Debug("writing json response", "error", err)
+	}
 }
 
 func (h *Handler) serverError(w http.ResponseWriter, msg string, err error) {

@@ -204,9 +204,9 @@ type DeviceStatus struct {
 	LastSeen          time.Time    `json:"last_seen"`
 	LastRemoteAddr    string       `json:"last_remote_addr,omitempty"`
 	LastInstruction   *Instruction `json:"last_instruction,omitempty"`
-	LastInstructionAt time.Time    `json:"last_instruction_at,omitempty"`
+	LastInstructionAt time.Time    `json:"last_instruction_at"`
 	FirmwareVersion   string       `json:"firmware_version,omitempty"`
-	LastOtaAt         time.Time    `json:"last_ota_at,omitempty"`
+	LastOtaAt         time.Time    `json:"last_ota_at"`
 	LastOtaURL        string       `json:"last_ota_url,omitempty"`
 }
 

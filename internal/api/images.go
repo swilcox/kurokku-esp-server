@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,10 +39,17 @@ func createImage(ctx context.Context, s *store.RedisStore, name string, fit imag
 	return img, nil
 }
 
+// uploadOverhead allows for multipart headers and the small form fields that
+// travel with an upload.
+const uploadOverhead = 1 << 20
+
 // uploadFromRequest reads the "file" part of a multipart upload plus the
 // optional "name" and "fit" fields.
-func uploadFromRequest(r *http.Request) (io.ReadCloser, string, imaging.Fit, error) {
-	if err := r.ParseMultipartForm(imaging.MaxUpload); err != nil {
+func uploadFromRequest(w http.ResponseWriter, r *http.Request) (io.ReadCloser, string, imaging.Fit, error) {
+	// Bound the whole body, not just the in-memory part: past maxMemory,
+	// ParseMultipartForm spills to temp files on disk.
+	r.Body = http.MaxBytesReader(w, r.Body, imaging.MaxUpload+uploadOverhead)
+	if err := r.ParseMultipartForm(imaging.MaxUpload); err != nil { //nolint:gosec // G120: r.Body is bounded by MaxBytesReader above
 		return nil, "", "", fmt.Errorf("reading upload: %w", err)
 	}
 	f, hdr, err := r.FormFile("file")
@@ -90,6 +98,7 @@ func serveImage(s *store.RedisStore, w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", ctype)
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	w.Header().Set("Content-Length", fmt.Sprint(len(data)))
-	w.Write(data)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	_, _ = w.Write(data) //nolint:gosec // G705: stored binary served with a fixed media type and nosniff
 }

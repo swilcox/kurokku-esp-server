@@ -90,8 +90,8 @@ func encodePNG(t *testing.T, img image.Image) []byte {
 func TestCoverCropsCenterAndContainLetterboxes(t *testing.T) {
 	// 300x100: red left third, green middle, blue right.
 	src := image.NewRGBA(image.Rect(0, 0, 300, 100))
-	for y := 0; y < 100; y++ {
-		for x := 0; x < 300; x++ {
+	for y := range 100 {
+		for x := range 300 {
 			c := [3]color.RGBA{{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}}[x/100]
 			src.Set(x, y, c)
 		}

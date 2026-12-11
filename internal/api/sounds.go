@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,8 +43,9 @@ func createSound(ctx context.Context, s *store.RedisStore, name string, r io.Rea
 
 // soundUploadFromRequest reads the "file" part of a multipart upload plus
 // the optional "name" field.
-func soundUploadFromRequest(r *http.Request) (io.ReadCloser, string, error) {
-	if err := r.ParseMultipartForm(sound.MaxUpload); err != nil {
+func soundUploadFromRequest(w http.ResponseWriter, r *http.Request) (io.ReadCloser, string, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, sound.MaxUpload+uploadOverhead)
+	if err := r.ParseMultipartForm(sound.MaxUpload); err != nil { //nolint:gosec // G120: r.Body is bounded by MaxBytesReader above
 		return nil, "", fmt.Errorf("reading upload: %w", err)
 	}
 	f, hdr, err := r.FormFile("file")
@@ -76,8 +78,9 @@ func serveSound(s *store.RedisStore, w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "audio/wav")
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	w.Header().Set("Content-Length", fmt.Sprint(len(data)))
-	w.Write(data)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	_, _ = w.Write(data) //nolint:gosec // G705: stored binary served with a fixed media type and nosniff
 }
 
 func (h *Handler) handleListSounds(w http.ResponseWriter, r *http.Request) {
@@ -95,12 +98,12 @@ func (h *Handler) handleListSounds(w http.ResponseWriter, r *http.Request) {
 // handleCreateSound accepts a multipart upload: "file" (16-bit PCM WAV) and
 // an optional "name".
 func (h *Handler) handleCreateSound(w http.ResponseWriter, r *http.Request) {
-	f, name, err := soundUploadFromRequest(r)
+	f, name, err := soundUploadFromRequest(w, r)
 	if err != nil {
 		h.jsonResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	snd, err := createSound(r.Context(), h.store, name, f)
 	if err != nil {
 		h.jsonResponse(w, http.StatusBadRequest, map[string]string{"error": err.Error()})

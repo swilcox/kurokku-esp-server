@@ -11,6 +11,13 @@ go build -o kurokku-esp-server ./cmd/server
 ./kurokku-esp-server
 ```
 
+Before pushing (CI runs both):
+
+```bash
+go fix -diff ./...   # must print nothing; apply with go fix ./...
+go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 run ./...
+```
+
 Requires Redis for all state (config persistence and ephemeral playlist state). Configure Redis with `appendonly yes` for durability.
 
 ### Environment Variables

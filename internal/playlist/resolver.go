@@ -3,6 +3,7 @@ package playlist
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -16,7 +17,7 @@ import (
 	"github.com/swilcox/kurokku-esp-server/internal/solar"
 )
 
-var cronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
+var cronParser = cron.MustNewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
 
 var messageTemplatePattern = regexp.MustCompile(`\{\{\s*([a-zA-Z_]+)(?::([^}]*))?\s*\}\}`)
 
@@ -328,7 +329,7 @@ func (r *Resolver) buildMessageInstruction(ctx context.Context, entry *model.Pla
 	var redisValue string
 	if entry.Widget.RedisKey != "" {
 		val, err := r.rdb.Get(ctx, entry.Widget.RedisKey).Result()
-		if err != nil && err != redis.Nil {
+		if err != nil && !errors.Is(err, redis.Nil) {
 			return nil, fmt.Errorf("reading message key %s from redis: %w", entry.Widget.RedisKey, err)
 		}
 		if err == nil && val != "" {
@@ -587,7 +588,7 @@ func (r *Resolver) noChangeResponse(device *model.Device, brightness int) *model
 
 func (r *Resolver) getState(ctx context.Context, deviceID string) (*model.PlaylistState, error) {
 	data, err := r.rdb.Get(ctx, stateKey(deviceID)).Bytes()
-	if err == redis.Nil {
+	if errors.Is(err, redis.Nil) {
 		return nil, nil
 	}
 	if err != nil {

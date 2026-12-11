@@ -117,8 +117,8 @@ func resize(src image.Image, w, h int) *image.RGBA {
 		i := y*rgba.Stride + x*4
 		return rgba.Pix[i : i+4]
 	}
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			var px [4]float64
 			if sx >= 1 && sy >= 1 {
 				// Average the source box this pixel covers.
@@ -168,15 +168,15 @@ func EncodeQOI(img *image.RGBA) []byte {
 	w, h := img.Rect.Dx(), img.Rect.Dy()
 	out := make([]byte, 0, w*h)
 	out = append(out, 'q', 'o', 'i', 'f')
-	out = binary.BigEndian.AppendUint32(out, uint32(w))
-	out = binary.BigEndian.AppendUint32(out, uint32(h))
+	out = binary.BigEndian.AppendUint32(out, uint32(w)) //nolint:gosec // G115: dimensions are bounded by the resize target
+	out = binary.BigEndian.AppendUint32(out, uint32(h)) //nolint:gosec // G115: dimensions are bounded by the resize target
 	out = append(out, 3, 0)
 
 	var index [64][4]uint8
 	prev := [4]uint8{0, 0, 0, 255}
 	run := 0
 	n := w * h
-	for i := 0; i < n; i++ {
+	for i := range n {
 		p := img.Pix[(i/w)*img.Stride+(i%w)*4:]
 		cur := [4]uint8{p[0], p[1], p[2], 255}
 		if cur == prev {
@@ -198,7 +198,7 @@ func EncodeQOI(img *image.RGBA) []byte {
 			index[hash] = cur
 			// Channel deltas wrap (as uint8), per the spec; their
 			// differences must not.
-			dr, dg, db := int(int8(cur[0]-prev[0])), int(int8(cur[1]-prev[1])), int(int8(cur[2]-prev[2]))
+			dr, dg, db := int(int8(cur[0]-prev[0])), int(int8(cur[1]-prev[1])), int(int8(cur[2]-prev[2])) //nolint:gosec // G115: wraparound is intended
 			drdg, dbdg := dr-dg, db-dg
 			switch {
 			case dr >= -2 && dr <= 1 && dg >= -2 && dg <= 1 && db >= -2 && db <= 1:
@@ -256,7 +256,7 @@ func tiffOrientation(app1 []byte) (int, error) {
 		return 0, errors.New("bad ifd")
 	}
 	count := int(bo.Uint16(t[ifd:]))
-	for e := 0; e < count; e++ {
+	for e := range count {
 		off := ifd + 2 + e*12
 		if off+12 > len(t) {
 			break
